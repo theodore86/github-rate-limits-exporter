@@ -1,4 +1,4 @@
-FROM python:3.12.16-slim AS base
+FROM python:3.15.2-slim AS base
 
 ARG PIP_DISABLE_PIP_VERSION_CHECK=1
 ARG PIP_NO_COMPILE=1
