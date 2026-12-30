@@ -100,7 +100,7 @@ def parsecli(
     parser.add_argument(
         "-v",
         dest="verbosity",
-        default=os.getenv("EXPORTER_LOG_LEVEL") or 0,
+        default=_env_verbosity(),
         action="count",
         help="logging verbosity (up to 5 times),default: CRITICAL",
     )
@@ -165,13 +165,41 @@ def ip_address(ip_addr: str) -> str:
     return ip_addr
 
 
+def _env_verbosity() -> int:
+    """
+    Parses the ``EXPORTER_LOG_LEVEL`` environment variable.
+
+    The ``-v`` argument uses ``action="count"``, which increments the
+    default value, so the default must be an ``int``: leaving the raw
+    environment string in place makes ``-v`` crash with ``TypeError``
+    whenever the variable is set.
+
+    :returns int: The initial verbosity level (0 when unset).
+    :raises ArgumentError: If the variable is not a non-negative integer.
+    """
+    value = os.getenv("EXPORTER_LOG_LEVEL")
+    if not value:
+        return 0
+    try:
+        level = int(value)
+    except ValueError as err:
+        raise ArgumentError(
+            f"EXPORTER_LOG_LEVEL must be a non-negative integer, not: {value!r}"
+        ) from err
+    if level < 0:
+        raise ArgumentError(
+            f"EXPORTER_LOG_LEVEL must be a non-negative integer, not: {value!r}"
+        )
+    return level
+
+
 def listen_port(port: Union[int, str]) -> int:
     """
-    Validates that the server listening port is non-negative
-    and greater than 1024 (non-privileged)
+    Validates that the server listening port is non-privileged
+    and within the valid TCP port range (1024-65535)
 
     :param int_or_str port: Server listening port number.
-    :raises ArgumentTypeError: If server port is less than 1024 or negative.
+    :raises ArgumentTypeError: If server port is outside 1024-65535.
     """
     try:
         port = int(port)
@@ -180,8 +208,8 @@ def listen_port(port: Union[int, str]) -> int:
             f"server listening port must be integer not: {port!r}"
         ) from err
 
-    if port < 1024:
+    if not 1024 <= port <= 65535:
         raise argparse.ArgumentTypeError(
-            f"server listening port must be greater than 1024, not: {port}"
+            f"server listening port must be between 1024 and 65535, not: {port}"
         )
     return port
