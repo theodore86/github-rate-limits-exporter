@@ -28,6 +28,8 @@ def test_ip_address_argument_error(addr, expectation):
         ("80", pytest.raises(argparse.ArgumentTypeError)),
         (80, pytest.raises(argparse.ArgumentTypeError)),
         ("1023", pytest.raises(argparse.ArgumentTypeError)),
+        ("65536", pytest.raises(argparse.ArgumentTypeError)),
+        (100000, pytest.raises(argparse.ArgumentTypeError)),
         ("port", pytest.raises(argparse.ArgumentTypeError)),
         ([], pytest.raises(argparse.ArgumentTypeError)),
     ],
@@ -119,7 +121,7 @@ def test_github_pat_auth_env_variables(github_env_vars):
     assert args.github_account == github_env_vars["GITHUB_ACCOUNT"]
     assert args.github_auth_type == github_env_vars["GITHUB_AUTH_TYPE"]
     assert args.github_token == github_env_vars["GITHUB_TOKEN"]
-    assert args.verbosity == github_env_vars["EXPORTER_LOG_LEVEL"]
+    assert args.verbosity == int(github_env_vars["EXPORTER_LOG_LEVEL"])
     assert args.bind_addr == github_env_vars["EXPORTER_BIND_ADDRESS"]
     assert args.listen_port == int(github_env_vars["EXPORTER_LISTEN_PORT"])
 
@@ -162,3 +164,39 @@ def test_github_base_url_cli_argument():
 def test_github_base_url_env_variable(github_env_vars):
     args = cli.parsecli(["--github-auth-type", "pat", "--github-account", "test"])
     assert args.github_base_url == github_env_vars["GITHUB_BASE_URL"]
+
+
+@pytest.mark.parametrize(
+    "github_env_vars",
+    [
+        {
+            "GITHUB_AUTH_TYPE": "pat",
+            "GITHUB_TOKEN": "token",
+            "GITHUB_ACCOUNT": "test",
+            "EXPORTER_LOG_LEVEL": "4",
+        }
+    ],
+    indirect=True,
+)
+def test_verbosity_flag_increments_env_log_level(github_env_vars):
+    """-v must not crash when EXPORTER_LOG_LEVEL is set (count action)."""
+    args = cli.parsecli(["-v"])
+    assert args.verbosity == 5
+
+
+@pytest.mark.parametrize("level", ["debug", "-1", "1.5"])
+@pytest.mark.parametrize(
+    "github_env_vars",
+    [
+        {
+            "GITHUB_AUTH_TYPE": "pat",
+            "GITHUB_TOKEN": "token",
+            "GITHUB_ACCOUNT": "test",
+        }
+    ],
+    indirect=True,
+)
+def test_invalid_env_log_level_rejected(github_env_vars, level, monkeypatch):
+    monkeypatch.setenv("EXPORTER_LOG_LEVEL", level)
+    with pytest.raises(exceptions.ArgumentError):
+        cli.parsecli([])
